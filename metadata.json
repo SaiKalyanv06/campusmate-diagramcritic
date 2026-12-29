@@ -1,0 +1,6 @@
+{
+  "name": "CampusMate — Diagram Critic",
+  "description": "Pure client-side study workspace for auditing hand-drawn CS diagrams (DFA/NFA, Flowchart, ER, UML) against an indexed syllabus PDF, with grounded notation chat, shareable study packs, and a 5-step practice planner.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

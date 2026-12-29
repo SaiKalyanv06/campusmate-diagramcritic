@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI CampusMate: DiagramCritic</title>
+    <meta
+      name="description"
+      content="Sleek client-side workspace to audit hand-drawn CS diagrams (DFA/NFA, Flowchart, ER Diagram, UML) against an indexed syllabus PDF with Puter.js auth, grounded notation chat, shareable study packs, and a 5-step practice planner."
+    />
+    <meta property="og:title" content="AI CampusMate: DiagramCritic" />
+    <meta
+      property="og:description"
+      content="Zero API keys. Audit hand-drawn CS diagrams in your browser with syllabus-grounded RAG, study packs, and a 5-step revision planner."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Modern SaaS typography: Plus Jakarta Sans + Noto Sans Telugu + IBM Plex Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+Telugu:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="style.css" />
+
+    <!-- PDF.js via CDN for client-side PDF text extraction -->
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"
+      defer
+    ></script>
+
+    <!-- Puter.js v2 via CDN (Auth, AI, TTS, Cloud KV — zero API keys) -->
+    <script src="https://js.puter.com/v2/" defer></script>
+  </head>
+  <body>
+    <!-- Shared Toast Notification -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- ====================================================================
+         MINIMAL LOGIN SCREEN (Shown when not signed in & not previewing)
+         ==================================================================== -->
+    <section id="login-screen" class="login-screen" aria-labelledby="login-title">
+      <div class="login-card">
+        <div class="login-brand">
+          <div class="brand-mark brand-mark-lg" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="9" cy="12" r="5"></circle>
+              <circle cx="9" cy="12" r="2"></circle>
+              <path d="M14 12h6"></path>
+              <path d="M17.5 9.5L20 12l-2.5 2.5"></path>
+            </svg>
+          </div>
+          <h1 id="login-title" class="login-title">AI CampusMate · DiagramCritic</h1>
+          <p class="login-subtitle">
+            Audit hand-drawn CS diagrams against your syllabus PDF with grounded feedback, study packs, and a focused weekly plan.
+          </p>
+        </div>
+
+        <p class="login-privacy">Zero API keys · No personal data stored</p>
+
+        <div class="login-actions">
+          <button type="button" id="login-puter-btn" class="btn btn-primary btn-block">
+            <span id="login-btn-spinner" class="spinner" hidden aria-hidden="true"></span>
+            <span id="login-btn-label">Sign in with Puter</span>
+          </button>
+          <button type="button" id="preview-guest-btn" class="btn btn-ghost btn-block">
+            Preview without signing in
+          </button>
+        </div>
+
+        <p id="login-error" class="login-error" role="alert" hidden></p>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         MAIN SAAS WORKSPACE
+         ==================================================================== -->
+    <div id="app-shell" class="app-shell" hidden>
+      <!-- Mobile Header -->
+      <header class="mobile-header" aria-label="Mobile navigation header">
+        <button
+          type="button"
+          id="mobile-menu-btn"
+          class="icon-btn"
+          aria-label="Open navigation menu"
+          aria-expanded="false"
+          aria-controls="sidebar"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+        <span class="mobile-brand">AI CampusMate</span>
+        <span class="mobile-subtitle">DiagramCritic</span>
+      </header>
+
+      <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+      <!-- Fixed Left Sidebar -->
+      <aside id="sidebar" class="sidebar" aria-label="Primary workspace navigation">
+        <div class="brand-lockup">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="9" cy="12" r="5"></circle>
+              <circle cx="9" cy="12" r="2"></circle>
+              <path d="M14 12h6"></path>
+              <path d="M17.5 9.5L20 12l-2.5 2.5"></path>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-name">AI CampusMate</div>
+            <div class="brand-sub">DiagramCritic</div>
+          </div>
+        </div>
+
+        <nav class="side-nav" aria-label="Study tools">
+          <button
+            type="button"
+            class="nav-item is-active"
+            data-view="audit"
+            aria-current="page"
+          >
+            <span class="nav-num">01</span>
+            <span class="nav-label">Audit Sketch</span>
+          </button>
+          <button type="button" class="nav-item" data-view="chat">
+            <span class="nav-num">02</span>
+            <span class="nav-label">Notation Chat</span>
+          </button>
+          <button type="button" class="nav-item" data-view="packs">
+            <span class="nav-num">03</span>
+            <span class="nav-label">Study Packs</span>
+          </button>
+          <button type="button" class="nav-item" data-view="planner">
+            <span class="nav-num">04</span>
+            <span class="nav-label">Practice Planner</span>
+          </button>
+        </nav>
+
+        <!-- Sidebar User Account Card -->
+        <div class="sidebar-footer">
+          <div id="user-account-card" class="account-card">
+            <div class="account-info">
+              <span id="account-status-dot" class="status-dot is-online" aria-hidden="true"></span>
+              <span id="account-username" class="account-username">@student</span>
+            </div>
+            <button type="button" id="auth-action-btn" class="account-action-btn">
+              Logout
+            </button>
+          </div>
+          <p class="privacy-note">
+            Zero API keys · Browser-local storage · Puter user-pays AI
+          </p>
+        </div>
+      </aside>
+
+      <!-- Workspace Area -->
+      <div class="workspace">
+        <!-- Slim Top DPDP Advisory Banner -->
+        <div class="advisory-banner" role="note">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+          <span>
+            AI feedback is advisory and may misread handwriting. Verify with your syllabus. Do not upload names, roll numbers, hall tickets, or faces (DPDP Act, 2023).
+          </span>
+        </div>
+
+        <main class="main-content" id="main-content">
+          <!-- Hidden shared PDF file input -->
+          <input
+            type="file"
+            id="pdf-file-input"
+            accept="application/pdf,.pdf"
+            class="sr-only"
+            aria-label="Upload notation syllabus PDF"
+          />
+
+          <!-- ============================================================
+               VIEW 01: AUDIT SKETCH (Input & Results)
+               ============================================================ -->
+          <section id="view-audit" class="view-section" aria-labelledby="audit-heading">
+            <!-- State A: Input View -->
+            <div id="audit-input-state">
+              <div class="view-header">
+                <h1 id="audit-heading" class="page-title">Audit your diagram sketch</h1>
+                <p class="page-lead">
+                  Upload a notebook photo or pick a sample sketch. Grounded rules are retrieved from your indexed syllabus PDF before auditing.
+                </p>
+              </div>
+
+              <div class="audit-input-grid">
+                <!-- Left Column: Diagram Uploader + 3 Sample Sketches -->
+                <div class="card card-upload">
+                  <div class="field-block">
+                    <span class="field-label">Diagram type</span>
+                    <div class="type-group" role="radiogroup" aria-label="Diagram type">
+                      <button type="button" class="type-btn is-selected" data-diagram-type="DFA/NFA" aria-pressed="true">DFA/NFA</button>
+                      <button type="button" class="type-btn" data-diagram-type="Flowchart" aria-pressed="false">Flowchart</button>
+                      <button type="button" class="type-btn" data-diagram-type="ER Diagram" aria-pressed="false">ER Diagram</button>
+                      <button type="button" class="type-btn" data-diagram-type="UML" aria-pressed="false">UML</button>
+                    </div>
+                  </div>
+
+                  <div
+                    id="sketch-dropzone"
+                    class="dropzone graph-paper"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Notebook sketch photo upload area"
+                  >
+                    <input
+                      type="file"
+                      id="sketch-file-input"
+                      accept="image/*"
+                      class="sr-only"
+                      aria-label="Choose notebook sketch photo"
+                    />
+
+                    <!-- Empty state -->
+                    <div id="dropzone-empty" class="dropzone-empty">
+                      <div class="dropzone-icon" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                          <polyline points="17 8 12 3 7 8"></polyline>
+                          <line x1="12" y1="3" x2="12" y2="15"></line>
+                        </svg>
+                      </div>
+                      <p class="dropzone-title">Drop a notebook photo here</p>
+                      <p class="dropzone-tip">Dark ink, good light, no shadows · Auto-resized ≤ 768px</p>
+                      <button type="button" id="choose-photo-btn" class="btn btn-secondary">
+                        Choose photo
+                      </button>
+                    </div>
+
+                    <!-- Preview state -->
+                    <div id="dropzone-preview" class="dropzone-preview" hidden>
+                      <img id="sketch-preview-img" src="" alt="Selected diagram sketch preview" />
+                      <div class="preview-meta">
+                        <span id="sketch-preview-label" class="preview-label">Sample sketch</span>
+                        <div class="preview-actions">
+                          <button type="button" id="change-photo-btn" class="btn btn-secondary btn-sm">Replace</button>
+                          <button type="button" id="clear-photo-btn" class="btn btn-ghost btn-sm">Clear</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- 3 Always-Accessible Sample Sketch Cards -->
+                  <div class="sample-strip">
+                    <span class="field-label">Or try a canvas-drawn sample</span>
+                    <div class="sample-grid">
+                      <button type="button" class="sample-card" data-sample="dfa">
+                        <span class="sample-code">DFA</span>
+                        <span class="sample-title">Flawed DFA</span>
+                        <span class="sample-desc">Missing ring &amp; edges</span>
+                      </button>
+                      <button type="button" class="sample-card" data-sample="er">
+                        <span class="sample-code">ER</span>
+                        <span class="sample-title">Flawed ER schema</span>
+                        <span class="sample-desc">Missing cardinality</span>
+                      </button>
+                      <button type="button" class="sample-card" data-sample="scenery">
+                        <span class="sample-code">TEST</span>
+                        <span class="sample-title">Non-diagram scenery</span>
+                        <span class="sample-desc">Clean refusal test</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Right Column: Syllabus PDF, Settings & Run Audit -->
+                <div class="audit-side-col">
+                  <div class="card">
+                    <div class="card-row-between">
+                      <span class="field-label">Notation PDF</span>
+                      <button type="button" id="replace-pdf-btn" class="text-link">Upload PDF</button>
+                    </div>
+                    <div class="pdf-summary">
+                      <div class="pdf-icon" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                          <polyline points="14 2 14 8 20 8"></polyline>
+                          <line x1="8" y1="13" x2="16" y2="13"></line>
+                          <line x1="8" y1="17" x2="13" y2="17"></line>
+                        </svg>
+                      </div>
+                      <div class="pdf-meta-text">
+                        <div id="pdf-filename" class="pdf-filename">automata_notation.pdf</div>
+                        <div id="pdf-stats" class="pdf-stats">2 pages · Indexed locally</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="card">
+                    <div class="card-row-between">
+                      <label for="audit-top-k-slider" class="field-label">RAG chunks (top-k)</label>
+                      <span id="audit-top-k-value" class="mono-value">3</span>
+                    </div>
+                    <input
+                      id="audit-top-k-slider"
+                      type="range"
+                      min="2"
+                      max="6"
+                      step="1"
+                      value="3"
+                      class="range-slider"
+                    />
+                    <div class="slider-scale" aria-hidden="true">
+                      <span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>
+                    </div>
+                  </div>
+
+                  <div class="card">
+                    <span class="field-label">Feedback language</span>
+                    <div class="segmented-control" role="radiogroup" aria-label="Audit feedback language">
+                      <button type="button" class="seg-btn is-active" data-lang="en" aria-pressed="true">English</button>
+                      <button type="button" class="seg-btn" data-lang="te" aria-pressed="false">తెలుగు</button>
+                    </div>
+                  </div>
+
+                  <div class="card run-card">
+                    <button type="button" id="run-audit-btn" class="btn btn-primary btn-block">
+                      <span id="audit-spinner" class="spinner" hidden aria-hidden="true"></span>
+                      <span id="run-audit-label">Run Audit</span>
+                    </button>
+                    <p class="helper-caption">
+                      Uses client-side TF-IDF search (800-char chunks, 150 overlap) and Gemini via your Puter account.
+                    </p>
+                    <div id="audit-error-box" class="inline-alert" role="alert" hidden></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- State B: Results View -->
+            <div id="audit-results-state" hidden>
+              <div class="view-header results-header">
+                <div>
+                  <h1 id="results-heading" class="page-title">3 fixes before you submit</h1>
+                  <p id="results-summary" class="page-lead"></p>
+                </div>
+                <div class="header-actions">
+                  <button type="button" id="new-audit-btn" class="btn btn-secondary">New Audit</button>
+                  <button type="button" id="save-pack-btn" class="btn btn-primary">Save as Study Pack</button>
+                </div>
+              </div>
+
+              <!-- Refusal Card -->
+              <div id="audit-refusal-card" class="card refusal-card" hidden>
+                <div class="refusal-kicker">Audit declined</div>
+                <h2 id="refusal-title" class="refusal-title">Submission is not a CS diagram</h2>
+                <p id="refusal-reason" class="refusal-reason"></p>
+                <button type="button" id="refusal-retry-btn" class="btn btn-secondary">Try another sketch</button>
+              </div>
+
+              <!-- Normal Split Results -->
+              <div id="audit-results-body" class="results-grid">
+                <div class="card graph-paper sketch-stage">
+                  <div class="stage-meta">
+                    <span id="result-type-label" class="type-tag">DFA/NFA</span>
+                    <span id="result-title-label" class="stage-title"></span>
+                  </div>
+                  <div class="stage-image-wrap">
+                    <img id="result-sketch-img" src="" alt="Audited diagram sketch" />
+                  </div>
+                  <div class="stage-elements">
+                    <span class="field-label">Detected elements</span>
+                    <div id="result-elements-list" class="elements-inline"></div>
+                  </div>
+                </div>
+
+                <div class="issues-col">
+                  <div id="issues-list" class="issues-list"></div>
+                </div>
+              </div>
+
+              <!-- Audio Brief Bar -->
+              <div id="audio-brief-card" class="card audio-card">
+                <div class="audio-info">
+                  <h2 class="audio-title">Audio Brief</h2>
+                  <p class="audio-desc">Spoken recap via Gemini TTS with browser voice fallback.</p>
+                </div>
+                <div class="audio-controls">
+                  <div class="segmented-control segmented-sm" role="radiogroup" aria-label="Audio brief language">
+                    <button type="button" class="seg-btn audio-lang-btn is-active" data-audio-lang="en" aria-pressed="true">English</button>
+                    <button type="button" class="seg-btn audio-lang-btn" data-audio-lang="te" aria-pressed="false">తెలుగు</button>
+                  </div>
+                  <button type="button" id="read-aloud-btn" class="btn btn-secondary">
+                    <span id="tts-spinner" class="spinner spinner-dark" hidden aria-hidden="true"></span>
+                    <span id="read-aloud-label">Read Aloud</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Collapsible Debug Panels -->
+              <div class="debug-wrap">
+                <button
+                  type="button"
+                  id="debug-toggle-btn"
+                  class="debug-toggle"
+                  aria-expanded="false"
+                  aria-controls="debug-panel"
+                >
+                  Show Retrieved Chunks &amp; Raw JSON
+                </button>
+                <div id="debug-panel" class="debug-panel card" hidden>
+                  <div class="debug-grid">
+                    <div>
+                      <h3 class="debug-heading">Retrieved Chunks (TF-IDF cosine)</h3>
+                      <div id="debug-chunks" class="debug-chunks"></div>
+                    </div>
+                    <div>
+                      <h3 class="debug-heading">Raw JSON Output</h3>
+                      <pre id="debug-json" class="mono-pre"></pre>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============================================================
+               VIEW 02: NOTATION CHAT
+               ============================================================ -->
+          <section id="view-chat" class="view-section" aria-labelledby="chat-heading" hidden>
+            <div class="view-header">
+              <h1 id="chat-heading" class="page-title">Notation Chat</h1>
+              <p class="page-lead">
+                Grounded strictly in your indexed syllabus PDF. Every answer cites page numbers; off-syllabus questions are declined.
+              </p>
+            </div>
+
+            <div class="chat-layout">
+              <div class="chat-main-col">
+                <div class="card chat-card">
+                  <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+
+                  <form id="chat-form" class="chat-form">
+                    <label for="chat-input" class="sr-only">Ask a notation question</label>
+                    <input
+                      id="chat-input"
+                      type="text"
+                      class="text-input"
+                      placeholder="Ask about DFA, NFA, Flowchart, ER, or UML notation..."
+                      autocomplete="off"
+                      required
+                    />
+                    <button type="submit" id="chat-send-btn" class="btn btn-primary">
+                      <span id="chat-spinner" class="spinner" hidden aria-hidden="true"></span>
+                      <span id="chat-send-label">Send</span>
+                    </button>
+                  </form>
+                </div>
+
+                <!-- Collapsible Retrieved Chunks viewer for Chat -->
+                <div class="debug-wrap">
+                  <button
+                    type="button"
+                    id="chat-chunks-toggle"
+                    class="debug-toggle"
+                    aria-expanded="false"
+                    aria-controls="chat-chunks-panel"
+                  >
+                    Show Retrieved Chunks
+                  </button>
+                  <div id="chat-chunks-panel" class="debug-panel card" hidden>
+                    <h3 class="debug-heading">Chunks retrieved for the latest question</h3>
+                    <div id="chat-chunks-list" class="debug-chunks">
+                      <div class="chunk-item">Ask a question to inspect matching PDF chunks and cosine scores.</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <aside class="chat-aside" aria-label="Retrieval settings and starter questions">
+                <div class="card">
+                  <div class="card-row-between">
+                    <label for="top-k-slider" class="field-label">Top-k chunks</label>
+                    <span id="top-k-value" class="mono-value">3</span>
+                  </div>
+                  <input
+                    id="top-k-slider"
+                    type="range"
+                    min="2"
+                    max="6"
+                    step="1"
+                    value="3"
+                    class="range-slider"
+                  />
+                  <div class="slider-scale" aria-hidden="true">
+                    <span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>
+                  </div>
+                  <p id="chat-pdf-note" class="helper-caption">
+                    Searching automata_notation.pdf · 800-char chunks, 150 overlap
+                  </p>
+                </div>
+
+                <div class="card">
+                  <span class="field-label">Starter questions</span>
+                  <div class="prompt-chips">
+                    <button type="button" class="prompt-chip" data-prompt="Why does a final state need two circles?">
+                      Why does a final state need two circles?
+                    </button>
+                    <button type="button" class="prompt-chip" data-prompt="Can a DFA skip a transition?">
+                      Can a DFA skip a transition?
+                    </button>
+                    <button type="button" class="prompt-chip" data-prompt="How is NFA notation different?">
+                      How is NFA notation different?
+                    </button>
+                    <button type="button" class="prompt-chip" data-prompt="Who invented automata theory?">
+                      Who invented automata theory?
+                    </button>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </section>
+
+          <!-- ============================================================
+               VIEW 03: STUDY PACKS
+               ============================================================ -->
+          <section id="view-packs" class="view-section" aria-labelledby="packs-heading" hidden>
+            <div class="view-header results-header">
+              <div>
+                <h1 id="packs-heading" class="page-title">Study Packs</h1>
+                <p class="page-lead">
+                  Reusable audit checklists stored locally. Export/import JSON files or sync to your Puter cloud KV store.
+                </p>
+              </div>
+              <div class="header-actions">
+                <button type="button" id="cloud-backup-btn" class="btn btn-secondary">Cloud Backup / Sync</button>
+                <button type="button" id="import-pack-btn" class="btn btn-primary">Import .json</button>
+                <input
+                  type="file"
+                  id="import-pack-input"
+                  accept="application/json,.json"
+                  class="sr-only"
+                  aria-label="Import study pack JSON file"
+                />
+              </div>
+            </div>
+
+            <div id="packs-grid" class="packs-grid"></div>
+          </section>
+
+          <!-- ============================================================
+               VIEW 04: PRACTICE PLANNER
+               ============================================================ -->
+          <section id="view-planner" class="view-section" aria-labelledby="planner-heading" hidden>
+            <div class="view-header results-header">
+              <div>
+                <h1 id="planner-heading" class="page-title">Practice Planner</h1>
+                <p class="page-lead">
+                  Auto-imports weak issues from your audits and packs into a 5-day revision week using a capped 5-step plan-act-observe loop.
+                </p>
+              </div>
+              <div class="header-actions">
+                <button type="button" id="rebuild-plan-btn" class="btn btn-primary">Rebuild Plan</button>
+              </div>
+            </div>
+
+            <div id="planner-board" class="planner-board" aria-label="Monday to Friday revision plan"></div>
+
+            <div class="card agent-log-card">
+              <div class="card-row-between">
+                <h2 class="agent-log-title">Agent Log</h2>
+                <span id="agent-step-counter" class="mono-value">0 of 5 steps used</span>
+              </div>
+              <div id="agent-log-body" class="agent-log-body" role="log" aria-live="polite"></div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <!-- Cloud Backup / Sync Modal (Puter KV) -->
+    <dialog id="cloud-modal" class="modal-dialog" aria-labelledby="cloud-modal-title">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2 id="cloud-modal-title" class="modal-title">Cloud Backup / Sync</h2>
+          <button type="button" id="close-cloud-modal" class="text-link">Close</button>
+        </div>
+        <p class="modal-desc">
+          Save or restore your Study Packs via Puter Cloud KV inside your personal account. Zero developer API keys are used.
+        </p>
+        <div id="cloud-status" class="cloud-status" role="status"></div>
+        <div class="modal-actions">
+          <button type="button" id="cloud-save-btn" class="btn btn-primary">Save to Cloud</button>
+          <button type="button" id="cloud-load-btn" class="btn btn-secondary">Load from Cloud</button>
+        </div>
+      </div>
+    </dialog>
+
+    <script src="js/rag.js" defer></script>
+    <script src="js/app.js" defer></script>
+  </body>
+</html>
